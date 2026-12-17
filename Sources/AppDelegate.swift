@@ -59,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var initialized = false
     private var recentArrivals: [String: Date] = [:]
     private var pendingRefresh: DispatchWorkItem?
+    private var updateTimer: Timer?
+    private var manualCheckInProgress = false
+    private var failedUpdateNotifiedVersions: Set<String> = []
+    private var isShowingAlert = false
 
     private var debugEnabled: Bool {
         ProcessInfo.processInfo.environment["AUDIOGUARD_DEBUG"] != nil
@@ -135,6 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self?.debugLog("statusItem window frame=\(w.frame) screen=\(w.screen?.frame ?? .zero)")
         }
 
+        // 自动检查更新：启动后静默检查一次，之后每 6 小时检查一次，有新版本自动安装并重启
+        scheduleAutomaticUpdateChecks()
+
         // 用户手动启动（非登录自启）时自动展开面板，给一个"应用已打开"的明确反馈
         if !launchedAsLoginItem {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -152,12 +159,132 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         return desc.enumCodeValue == 0x6C676974                                    // 'lgit'
     }
 
-    /// 用户从启动台 / 应用程序 / Finder 再次打开（点 Dock 图标）时，展开面板
+    /// 用户从启动台 / 应用程序 / Finder 再次打开时，展开面板（本应用不占 Dock，只在菜单栏显示）
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !panelIsOpen {
+        if !panelIsOpen && !isShowingAlert {
             showPanel()
         }
         return false
+    }
+
+    // MARK: - 自动更新
+
+    private func scheduleAutomaticUpdateChecks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            self?.autoCheckForUpdates()
+        }
+        let timer = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            self?.autoCheckForUpdates()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        updateTimer = timer
+    }
+
+    private func autoCheckForUpdates() {
+        let checker = UpdateChecker.shared
+        guard !checker.isUpdating else { return }
+        checker.check { [weak self] outcome in
+            guard let self = self else { return }
+            switch outcome {
+            case .available(let release):
+                self.debugLog("auto update available: \(release.version)")
+                self.installUpdate(release, manual: false)
+            case .upToDate(let latest):
+                self.debugLog("auto update check: up to date (\(latest))")
+            case .failure(let message):
+                self.debugLog("auto update check failed: \(message)")
+            }
+        }
+    }
+
+    private func installUpdate(_ release: UpdateRelease, manual: Bool) {
+        let checker = UpdateChecker.shared
+        guard !checker.isUpdating else { return }
+        closePanel()
+        Notifier.shared.send(title: "发现新版本 v\(release.version)",
+                             body: "音频守卫正在下载并自动更新，完成后会自动重启。")
+        checker.downloadAndInstall(release) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success:
+                self.debugLog("update \(release.version) installed, restarting")
+                Notifier.shared.send(title: "音频守卫更新完成",
+                                     body: "已更新到 v\(release.version)，正在重新启动。")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    NSApp.terminate(nil)
+                }
+            case .failure(let error):
+                self.debugLog("update \(release.version) install failed: \(error.localizedDescription)")
+                if manual {
+                    self.presentAlert(title: "更新失败",
+                                      text: "\(error.localizedDescription)\n\n将打开发布页面，请手动下载新版本 v\(release.version)。")
+                    NSWorkspace.shared.open(release.pageURL)
+                } else if !self.failedUpdateNotifiedVersions.contains(release.version) {
+                    self.failedUpdateNotifiedVersions.insert(release.version)
+                    Notifier.shared.send(title: "自动更新未完成",
+                                         body: "v\(release.version) 更新失败：\(error.localizedDescription)。可在「关于 → 检查更新」中重试。")
+                }
+            }
+        }
+    }
+
+    /// 关于窗口里的「检查更新」（手动触发）
+    func checkForUpdates() {
+        closePanel()
+        let checker = UpdateChecker.shared
+        if checker.isUpdating {
+            presentAlert(title: "正在更新", text: "新版本正在下载安装，完成后应用会自动重启。")
+            return
+        }
+        if manualCheckInProgress { return }
+        manualCheckInProgress = true
+        checker.check(force: true) { [weak self] outcome in
+            guard let self = self else { return }
+            self.manualCheckInProgress = false
+            let current = checker.currentVersion
+            switch outcome {
+            case .upToDate(let latest):
+                self.presentAlert(title: "已是最新版本",
+                                  text: "当前版本 \(current)，GitHub 上最新版本为 \(latest)。\n\n有新版本发布时，音频守卫会在后台自动更新。")
+            case .available(let release):
+                let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                let preview = notes.isEmpty ? "" : "\n\n更新说明：\n" + String(notes.prefix(600))
+                let alert = NSAlert()
+                alert.messageText = "发现新版本 v\(release.version)"
+                alert.informativeText = "当前版本 \(current)，最新版本 \(release.version)。\(preview)\n\n是否立即下载并安装？安装完成后应用会自动重启。"
+                alert.addButton(withTitle: "立即更新")
+                alert.addButton(withTitle: "稍后")
+                if self.runAlert(alert) == .alertFirstButtonReturn {
+                    self.installUpdate(release, manual: true)
+                }
+            case .failure(let message):
+                let alert = NSAlert()
+                alert.messageText = "检查更新失败"
+                alert.informativeText = "\(message)\n\n请检查网络连接，或前往 GitHub Releases 页面手动下载。"
+                alert.addButton(withTitle: "打开发布页")
+                alert.addButton(withTitle: "好")
+                if self.runAlert(alert) == .alertFirstButtonReturn {
+                    NSWorkspace.shared.open(checker.releasesPageURL)
+                }
+            }
+        }
+    }
+
+    private func presentAlert(title: String, text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "好")
+        _ = runAlert(alert)
+    }
+
+    /// 弹出模态提示框（菜单栏应用需要先激活自己，弹窗期间不自动展开面板）
+    private func runAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        isShowingAlert = true
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        isShowingAlert = false
+        return response
     }
 
     // MARK: - 面板：创建 / 预热 / 尺寸同步
@@ -336,9 +463,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            guard let self = self, self.panelIsOpen else { return }
+            guard let self = self else { return }
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            if app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            let isSelf = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            self.debugLog("didActivateApplication \(app.localizedName ?? "?") self=\(isSelf) panelOpen=\(self.panelIsOpen)")
+            if isSelf {
+                // 从启动台 / 应用程序 / Finder 再次打开本应用时，展开面板（弹窗期间不弹）
+                if !self.panelIsOpen && !self.isShowingAlert {
+                    self.showPanel()
+                }
+                return
+            }
+            if self.panelIsOpen {
                 self.closePanel()
             }
         }
@@ -625,20 +761,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func showAbout() {
+        closePanel()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let alert = NSAlert()
         alert.messageText = "音频守卫 AudioGuard \(version)"
         alert.informativeText = """
-        一个菜单栏小工具，专门解决蓝牙耳机 / 有线耳机 / 内置扬声器之间来回乱跳的问题：
+        一个常驻菜单栏的小工具，专门解决蓝牙耳机 / 有线耳机 / 内置扬声器之间来回乱跳的问题：
 
         • 新设备接入只发通知，不自动切换默认设备
         • 自动把"输入 + 输出"锁定到同一个设备
         • 点击任意设备即可一键同时切换输入和输出
         • 记住首选设备，可选在它重连后自动恢复
+        • 自动更新：启动时及每 6 小时检查 GitHub Releases，发现新版本自动下载校验并重启
 
-        它只调用系统 CoreAudio 接口读取和设置默认设备，不录音、不联网、不申请麦克风权限。
+        它只调用系统 CoreAudio 接口读取和设置默认设备，不录音、不申请麦克风权限；仅在检查更新时访问 GitHub Releases 接口，不采集任何数据。
         """
-        alert.runModal()
+        alert.addButton(withTitle: "检查更新")
+        alert.addButton(withTitle: "好")
+        if runAlert(alert) == .alertFirstButtonReturn {
+            checkForUpdates()
+        }
     }
 
     func quit() {
