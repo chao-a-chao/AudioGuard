@@ -1,0 +1,63 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build macOS app
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          swiftc --version
+          uname -m
+
+      - name: Build app
+        run: ./build.sh
+
+      - name: Verify app bundle
+        run: |
+          codesign --verify --verbose "音频守卫.app"
+          file "音频守卫.app/Contents/MacOS/AudioGuard"
+          ls -lh AudioGuard-macOS.zip
+          cat AudioGuard-macOS.zip.sha256
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioGuard-macOS
+          path: |
+            AudioGuard-macOS.zip
+            AudioGuard-macOS.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 音频守卫 ${{ github.ref_name }}
+          files: |
+            AudioGuard-macOS.zip
+            AudioGuard-macOS.zip.sha256
+          generate_release_notes: true
+          draft: false
+          prerelease: false

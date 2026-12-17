@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# 构建产物（由 ./build.sh 或 GitHub Actions 生成，不提交到仓库）
+build/
+*.app/
+*.zip
+*.sha256
