@@ -250,12 +250,16 @@ final class AudioCenter {
     private func isRealAudioTransport(_ transport: UInt32) -> Bool {
         switch transport {
         case kAudioDeviceTransportTypeVirtual,
-             kAudioDeviceTransportTypeRemoteScreen,
-             kAudioDeviceTransportTypeRemoteStreaming:
+             fourCC("rscr"), // RemoteScreen（旧版 SDK 没有对应常量，用四字符码兼容）
+             fourCC("rstr"): // RemoteStreaming
             return false
         default:
             return true
         }
+    }
+
+    private func fourCC(_ text: String) -> UInt32 {
+        text.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
     }
 
     /// 某一方向上可用的声道总数（基于 StreamConfiguration，比只看 stream 数量更准确）
