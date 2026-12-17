@@ -135,12 +135,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self?.debugLog("statusItem window frame=\(w.frame) screen=\(w.screen?.frame ?? .zero)")
         }
 
-        // 调试用：AUDIOGUARD_SHOW_PANEL=1 启动后自动展开面板，便于截图检查样式
-        if ProcessInfo.processInfo.environment["AUDIOGUARD_SHOW_PANEL"] != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.showPanel()
+        // 用户手动启动（非登录自启）时自动展开面板，给一个"应用已打开"的明确反馈
+        if !launchedAsLoginItem {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self = self, !self.panelIsOpen else { return }
+                self.showPanel()
             }
         }
+    }
+
+    /// 是否由"登录时自动启动"拉起（这种情况不自动弹出面板，避免每次登录都弹）
+    private var launchedAsLoginItem: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+        guard event.eventID == AEEventID(0x6F617070) else { return false }          // 'oapp'
+        guard let desc = event.paramDescriptor(forKeyword: AEKeyword(0x70726474)) else { return false } // 'prdt'
+        return desc.enumCodeValue == 0x6C676974                                    // 'lgit'
+    }
+
+    /// 用户从启动台 / 应用程序 / Finder 再次打开（点 Dock 图标）时，展开面板
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !panelIsOpen {
+            showPanel()
+        }
+        return false
     }
 
     // MARK: - 面板：创建 / 预热 / 尺寸同步
