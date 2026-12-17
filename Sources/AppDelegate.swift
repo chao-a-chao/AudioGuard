@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var lockSame = true
     @Published private(set) var autoRestore = false
     @Published private(set) var preferredUID: String?
+    /// 用户手动从列表中隐藏的设备（系统报告有音频能力、但实际空置/无声的设备）
+    @Published private(set) var hiddenUIDs: Set<String> = []
 
     private var knownUIDs: Set<String> = []
     private var lastOutputID: AudioDeviceID = 0
@@ -80,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private let keyLockSame = "lockSame"
     private let keyAutoRestore = "autoRestore"
     private let keyPreferredUID = "preferredUID"
+    private let keyHiddenUIDs = "hiddenUIDs"
 
     // MARK: - 生命周期
 
@@ -93,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         lockSame = defaults.bool(forKey: keyLockSame)
         autoRestore = defaults.bool(forKey: keyAutoRestore)
         preferredUID = defaults.string(forKey: keyPreferredUID)
+        hiddenUIDs = Set(defaults.stringArray(forKey: keyHiddenUIDs) ?? [])
         launchAtLogin = currentLaunchAtLogin()
 
         Notifier.shared.setup()
@@ -554,6 +558,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         rebuildAndUpdate()
     }
 
+    /// 把设备从列表中隐藏（仅影响显示，不影响系统音频行为）
+    func hideDevice(_ d: AudioDeviceInfo) {
+        hiddenUIDs.insert(d.uid)
+        defaults.set(Array(hiddenUIDs), forKey: keyHiddenUIDs)
+    }
+
+    func unhideAll() {
+        hiddenUIDs.removeAll()
+        defaults.set([String](), forKey: keyHiddenUIDs)
+    }
+
     func sendTestNotification() {
         let outName = device(outputID)?.name ?? "未知"
         Notifier.shared.send(title: "音频守卫 · 测试通知",
@@ -593,8 +608,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func showAbout() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let alert = NSAlert()
-        alert.messageText = "音频守卫 AudioGuard 1.0"
+        alert.messageText = "音频守卫 AudioGuard \(version)"
         alert.informativeText = """
         一个菜单栏小工具，专门解决蓝牙耳机 / 有线耳机 / 内置扬声器之间来回乱跳的问题：
 
@@ -618,10 +634,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     var inputDevice: AudioDeviceInfo? { device(inputID) }
 
     var sortedDevices: [AudioDeviceInfo] {
-        devices.sorted { a, b in
-            if a.hasOutput != b.hasOutput { return a.hasOutput && !b.hasOutput }
-            return a.name.localizedCompare(b.name) == .orderedAscending
-        }
+        devices
+            .filter { !hiddenUIDs.contains($0.uid) || isCurrent($0) }
+            .sorted { a, b in
+                if a.hasOutput != b.hasOutput { return a.hasOutput && !b.hasOutput }
+                return a.name.localizedCompare(b.name) == .orderedAscending
+            }
     }
 
     func isCurrent(_ d: AudioDeviceInfo) -> Bool {

@@ -119,8 +119,26 @@ final class AudioCenter {
             let name = getString(id, selector: kAudioObjectPropertyName) ?? "未命名设备"
             let transport = getUInt32(id, selector: kAudioDevicePropertyTransportType)
 
-            let hasInput = streamCount(id, scope: kAudioDevicePropertyScopeInput) > 0
-            let hasOutput = streamCount(id, scope: kAudioDevicePropertyScopeOutput) > 0
+            // 1) 虚拟声卡、远程屏幕/串流音频端点不是真实可用的音频硬件，不展示
+            guard isRealAudioTransport(transport) else { continue }
+
+            // 2) 按真实能力判断：该方向必须有可用的输出/输入通道、能被设为默认设备，
+            //    且音频流终端类型是已知的扬声器/耳机/麦克风等（显示器 HDMI 端点常报告 0 = 未知）
+            let isAggregate = transport == kAudioDeviceTransportTypeAggregate
+                || transport == kAudioDeviceTransportTypeAutoAggregate
+            let outChannels = channelCount(id, scope: kAudioDevicePropertyScopeOutput)
+            let inChannels = channelCount(id, scope: kAudioDevicePropertyScopeInput)
+            let canDefaultOutput = getUInt32(id, selector: kAudioDevicePropertyDeviceCanBeDefaultDevice,
+                                             scope: kAudioDevicePropertyScopeOutput) != 0
+            let canDefaultInput = getUInt32(id, selector: kAudioDevicePropertyDeviceCanBeDefaultDevice,
+                                            scope: kAudioDevicePropertyScopeInput) != 0
+            let outTerminals = terminalTypes(id, scope: kAudioDevicePropertyScopeOutput)
+            let inTerminals = terminalTypes(id, scope: kAudioDevicePropertyScopeInput)
+
+            let hasOutput = outChannels > 0 && canDefaultOutput
+                && (isAggregate || outTerminals.contains(where: { $0 != 0 }))
+            let hasInput = inChannels > 0 && canDefaultInput
+                && (isAggregate || inTerminals.contains(where: { $0 != 0 }))
             guard hasInput || hasOutput else { continue }
 
             raw.append(RawDevice(id: id, uid: uid, name: name,
@@ -209,8 +227,10 @@ final class AudioCenter {
                                    mElement: kAudioObjectPropertyElementMain)
     }
 
-    private func getUInt32(_ objectID: AudioObjectID, selector: AudioObjectPropertySelector) -> UInt32 {
-        var addr = address(selector)
+    private func getUInt32(_ objectID: AudioObjectID,
+                           selector: AudioObjectPropertySelector,
+                           scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32 {
+        var addr = address(selector, scope: scope)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         let status = AudioObjectGetPropertyData(objectID, &addr, 0, nil, &size, &value)
@@ -226,11 +246,46 @@ final class AudioCenter {
         return v.takeRetainedValue() as String
     }
 
-    private func streamCount(_ id: AudioDeviceID, scope: AudioObjectPropertyScope) -> Int {
+    /// 真实音频硬件/无线音频的传输方式；虚拟声卡与远程串流端点不算
+    private func isRealAudioTransport(_ transport: UInt32) -> Bool {
+        switch transport {
+        case kAudioDeviceTransportTypeVirtual,
+             kAudioDeviceTransportTypeRemoteScreen,
+             kAudioDeviceTransportTypeRemoteStreaming:
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// 某一方向上可用的声道总数（基于 StreamConfiguration，比只看 stream 数量更准确）
+    private func channelCount(_ id: AudioDeviceID, scope: AudioObjectPropertyScope) -> Int {
+        var addr = address(kAudioDevicePropertyStreamConfiguration, scope: scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, raw) == noErr else { return 0 }
+        let abl = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return abl.reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+
+    /// 某一方向所有音频流的终端类型（'spkr' 扬声器 / 'hdph' 耳机 / 'micr' 麦克风 等；0 表示未知）
+    private func terminalTypes(_ id: AudioDeviceID, scope: AudioObjectPropertyScope) -> [UInt32] {
         var addr = address(kAudioDevicePropertyStreams, scope: scope)
         var size: UInt32 = 0
-        let status = AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size)
-        guard status == noErr, size > 0 else { return 0 }
-        return Int(size) / MemoryLayout<AudioStreamID>.size
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        let count = Int(size) / MemoryLayout<AudioStreamID>.size
+        var streams = [AudioStreamID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &streams) == noErr else { return [] }
+        return streams.compactMap { stream in
+            var tAddr = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyTerminalType,
+                                                   mScope: kAudioObjectPropertyScopeGlobal,
+                                                   mElement: kAudioObjectPropertyElementMain)
+            var value: UInt32 = 0
+            var valueSize = UInt32(MemoryLayout<UInt32>.size)
+            let status = AudioObjectGetPropertyData(stream, &tAddr, 0, nil, &valueSize, &value)
+            return status == noErr ? value : nil
+        }
     }
 }

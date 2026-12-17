@@ -95,16 +95,28 @@ struct ContentView: View {
                     if index > 0 {
                         Divider().padding(.leading, 52)
                     }
-                    DeviceRow(device: device, isCurrent: model.isCurrent(device)) {
-                        model.selectDevice(device)
-                    }
+                    DeviceRow(device: device,
+                              isCurrent: model.isCurrent(device),
+                              action: { model.selectDevice(device) },
+                              onHide: { model.hideDevice(device) })
                 }
             }
             .background(cardBackground)
-            Text("点击设备即可同时切换输入与输出")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .padding(.leading, 4)
+            HStack(spacing: 8) {
+                Text("点击设备即可同时切换输入与输出")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 4)
+                if !model.hiddenUIDs.isEmpty {
+                    Button("恢复已隐藏（\(model.hiddenUIDs.count)）") {
+                        model.unhideAll()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(.horizontal, 4)
         }
     }
 
@@ -231,50 +243,70 @@ struct DeviceRow: View {
     let device: AudioDeviceInfo
     let isCurrent: Bool
     let action: () -> Void
+    let onHide: () -> Void
 
     @StateObject private var hover = HoverModel()
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: device.sfSymbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isCurrent ? Color.white : Color.accentColor)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .fill(isCurrent
-                                  ? AnyShapeStyle(Color.accentColor.gradient)
-                                  : AnyShapeStyle(Color.accentColor.opacity(0.12)))
-                    )
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name)
-                        .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(device.capabilityText)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+        ZStack(alignment: .trailing) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: device.sfSymbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isCurrent ? Color.white : Color.accentColor)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                .fill(isCurrent
+                                      ? AnyShapeStyle(Color.accentColor.gradient)
+                                      : AnyShapeStyle(Color.accentColor.opacity(0.12)))
+                        )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(device.name)
+                            .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(device.capabilityText)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if isCurrent {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        // 占位：保证悬停出现隐藏按钮时文字宽度不跳动
+                        Color.clear.frame(width: 15, height: 15)
+                    }
                 }
-                Spacer(minLength: 4)
-                if isCurrent {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(hover.hovering && !isCurrent ? Color.primary.opacity(0.055) : Color.clear)
+                )
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1.5)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(hover.hovering && !isCurrent ? Color.primary.opacity(0.055) : Color.clear)
-            )
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1.5)
+            .buttonStyle(.plain)
+
+            // 悬停非当前设备时，右侧出现"隐藏"按钮（用于系统报告有音频能力、但实际空置无声的设备）
+            if hover.hovering && !isCurrent {
+                Button(action: onHide) {
+                    Image(systemName: "eye.slash")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("从列表中隐藏此设备")
+                .padding(.trailing, 10.5)
+            }
         }
-        .buttonStyle(.plain)
         .onHover { hover.hovering = $0 }
     }
 }
