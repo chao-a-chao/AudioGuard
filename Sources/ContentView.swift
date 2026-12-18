@@ -176,7 +176,7 @@ struct ContentView: View {
                 footerButton("声音设置", systemImage: "gearshape") { model.openSoundSettings() }
             }
             Divider().opacity(0.7)
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Toggle(isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) })) {
                     Text("登录时自动启动")
                         .font(.system(size: 12))
@@ -184,6 +184,20 @@ struct ContentView: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 Spacer(minLength: 4)
+                Button {
+                    model.showDonate()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text("打赏")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(Color.pink)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("请作者喝杯咖啡")
                 Button("关于") { model.showAbout() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12))

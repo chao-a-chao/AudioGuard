@@ -17,6 +17,9 @@ echo "==> 生成应用图标"
 swift scripts/make_icon.swift build/AppIcon.iconset >/dev/null
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
+echo "==> 复制资源文件"
+cp Resources/donate_qr.jpg "$APP/Contents/Resources/donate_qr.jpg"
+
 cp Info.plist "$APP/Contents/Info.plist"
 
 echo "==> 本地签名（ad-hoc）"

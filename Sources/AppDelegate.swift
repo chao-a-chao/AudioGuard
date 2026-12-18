@@ -22,7 +22,7 @@ final class AutoSizingHostingView<Content: View>: NSHostingView<Content> {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
     private let center = AudioCenter()
     private let defaults = UserDefaults.standard
     private var statusItem: NSStatusItem!
@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var panel: FloatingPanel?
     private var hostingView: AutoSizingHostingView<ContentView>?
     private var panelIsOpen = false
+    private var donateWindow: NSWindow?
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
     private var escMonitor: Any?
@@ -142,10 +143,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // 自动检查更新：启动后静默检查一次，之后每 6 小时检查一次，有新版本自动安装并重启
         scheduleAutomaticUpdateChecks()
 
+        // 调试用：设置 AUDIOGUARD_OPEN_DONATE=1 启动时直接展开打赏窗口（便于截图/验证）
+        if ProcessInfo.processInfo.environment["AUDIOGUARD_OPEN_DONATE"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                self?.showDonate()
+            }
+        }
+
         // 用户手动启动（非登录自启）时自动展开面板，给一个"应用已打开"的明确反馈
         if !launchedAsLoginItem {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self = self, !self.panelIsOpen else { return }
+                if self.donateWindow != nil { return }
                 self.showPanel()
             }
         }
@@ -161,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// 用户从启动台 / 应用程序 / Finder 再次打开时，展开面板（本应用不占 Dock，只在菜单栏显示）
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !panelIsOpen && !isShowingAlert {
+        if !panelIsOpen && !isShowingAlert && donateWindow == nil {
             showPanel()
         }
         return false
@@ -468,8 +477,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             let isSelf = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
             self.debugLog("didActivateApplication \(app.localizedName ?? "?") self=\(isSelf) panelOpen=\(self.panelIsOpen)")
             if isSelf {
-                // 从启动台 / 应用程序 / Finder 再次打开本应用时，展开面板（弹窗期间不弹）
-                if !self.panelIsOpen && !self.isShowingAlert {
+                // 从启动台 / 应用程序 / Finder 再次打开本应用时，展开面板（弹窗 / 打赏窗口期间不弹）
+                if !self.panelIsOpen && !self.isShowingAlert && self.donateWindow == nil {
                     self.showPanel()
                 }
                 return
@@ -760,6 +769,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         return false
     }
 
+    // MARK: - 打赏支持
+
+    /// 打开展示微信收款码的打赏窗口（独立窗口，方便用手机扫码）
+    func showDonate() {
+        closePanel()
+        if let window = donateWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let host = NSHostingController(rootView: DonateView { [weak self] in
+            self?.donateWindow?.close()
+        })
+        // 先按 SwiftUI 内容的实际尺寸建窗口再居中，避免先以 1×32 的初始尺寸弹出再跳变
+        let fit = host.view.fittingSize
+        let contentSize = NSSize(width: max(fit.width, 320), height: max(fit.height, 420))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: contentSize),
+                              styleMask: [.titled, .closable],
+                              backing: .buffered,
+                              defer: false)
+        window.contentViewController = host
+        window.setContentSize(contentSize)
+        window.title = "打赏支持"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        donateWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === donateWindow else { return }
+        donateWindow = nil
+    }
+
     func showAbout() {
         closePanel()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -775,11 +820,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         • 自动更新：启动时及每 6 小时检查 GitHub Releases，发现新版本自动下载校验并重启
 
         它只调用系统 CoreAudio 接口读取和设置默认设备，不录音、不申请麦克风权限；仅在检查更新时访问 GitHub Releases 接口，不采集任何数据。
+
+        如果它帮到了你，欢迎打赏支持作者持续维护。
         """
         alert.addButton(withTitle: "检查更新")
+        alert.addButton(withTitle: "打赏支持")
         alert.addButton(withTitle: "好")
-        if runAlert(alert) == .alertFirstButtonReturn {
+        switch runAlert(alert) {
+        case .alertFirstButtonReturn:
             checkForUpdates()
+        case .alertSecondButtonReturn:
+            showDonate()
+        default:
+            break
         }
     }
 
