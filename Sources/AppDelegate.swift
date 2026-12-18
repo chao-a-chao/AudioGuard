@@ -306,15 +306,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         host.autoresizingMask = [.width, .height]
         host.frame = NSRect(x: 0, y: 0, width: panelWidth, height: 600)
 
-        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: 600))
+        // 用一层普通圆角裁剪容器包住毛玻璃视图：直接把 cornerRadius 设在 NSVisualEffectView 上时，
+        // 系统材质会在窗口四角（圆角之外）渗出一个小方块，底部圆角看起来就像被切成了直角
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: 600))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        container.layer?.cornerRadius = 14
+        container.layer?.cornerCurve = .continuous
+        container.layer?.masksToBounds = true
+
+        let effect = NSVisualEffectView(frame: container.bounds)
         effect.material = .popover
         effect.blendingMode = .behindWindow
         effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = 14
-        effect.layer?.cornerCurve = .continuous
-        effect.layer?.masksToBounds = true
+        effect.autoresizingMask = [.width, .height]
         effect.addSubview(host)
+        container.addSubview(effect)
 
         let p = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: 600),
                               styleMask: [.borderless, .nonactivatingPanel],
@@ -329,7 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        p.contentView = effect
+        p.contentView = container
 
         panel = p
         hostingView = host
