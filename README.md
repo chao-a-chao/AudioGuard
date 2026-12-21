@@ -2,7 +2,7 @@
 
 [![Build & Release](https://github.com/chao2949717794-arch/AudioGuard/actions/workflows/build.yml/badge.svg)](https://github.com/chao2949717794-arch/AudioGuard/actions/workflows/build.yml)
 [![Latest Release](https://img.shields.io/github/v/release/chao2949717794-arch/AudioGuard)](https://github.com/chao2949717794-arch/AudioGuard/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange.svg)](LICENSE)
 
 一个常驻 macOS 菜单栏的小工具（**不占程序坞 Dock**，但会正常显示在启动台和「应用程序」列表中），专门解决 **蓝牙耳机（双设备连接）/ 有线耳机 / Mac mini 扬声器之间来回乱跳** 的问题，尤其针对企业微信语音时输入、输出被反复切换的场景。
 
@@ -95,7 +95,7 @@ open 音频守卫.app
 
 ## 四、打赏支持
 
-音频守卫完全免费、代码开源（MIT）。如果它确实帮你解决了耳机来回乱跳的烦恼，欢迎请作者喝杯咖啡，支持项目持续维护与更新：
+音频守卫对个人使用完全免费，源码公开（PolyForm Noncommercial 1.0.0：允许个人非商业使用，禁止商用，商用须取得授权）。如果它确实帮你解决了耳机来回乱跳的烦恼，欢迎请作者喝杯咖啡，支持项目持续维护与更新：
 
 <p align="center">
   <img src="Resources/donate_qr.jpg" width="260" alt="微信打赏收款码">
@@ -174,7 +174,7 @@ AudioGuard/
 ├── .github/workflows/build.yml    # CI：构建 + 打 tag 自动发布 Release
 ├── Info.plist
 ├── build.sh                       # 一键构建脚本
-├── LICENSE                        # MIT
+├── LICENSE                        # PolyForm Noncommercial 1.0.0
 ├── .gitignore
 └── README.md
 ```
@@ -183,7 +183,7 @@ AudioGuard/
 
 ## 十、GitHub 仓库与自动发布
 
-仓库：<https://github.com/chao2949717794-arch/AudioGuard>（Public，MIT 协议）
+仓库：<https://github.com/chao2949717794-arch/AudioGuard>（Public，PolyForm Noncommercial 1.0.0 协议）
 
 **流水线（`.github/workflows/build.yml`）在每次 push / PR 到 `main` 时自动：**
 
@@ -224,3 +224,12 @@ git push origin v1.1.0
 - **v1.0.0**（2026-12-17）
   - 首个版本：新设备接入只提醒不自动切、锁定输入输出同设备、自绘毛玻璃面板一键切换、GitHub Actions 自动发布
 
+---
+
+## 许可协议
+
+本项目采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（源代码可见，非 OSI 开源协议）：
+
+- **允许**：个人学习、研究、测试、娱乐等非商业用途，可修改并按相同条款分发（须保留 [LICENSE](./LICENSE) 与版权声明）。
+- **禁止**：任何商业用途。
+- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao2949717794-arch/AudioGuard/issues) 联系作者。
