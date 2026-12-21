@@ -1,12 +1,12 @@
 # 音频守卫 AudioGuard
 
-[![Build & Release](https://github.com/chao2949717794-arch/AudioGuard/actions/workflows/build.yml/badge.svg)](https://github.com/chao2949717794-arch/AudioGuard/actions/workflows/build.yml)
-[![Latest Release](https://img.shields.io/github/v/release/chao2949717794-arch/AudioGuard)](https://github.com/chao2949717794-arch/AudioGuard/releases/latest)
+[![Build & Release](https://github.com/chao-a-chao/AudioGuard/actions/workflows/build.yml/badge.svg)](https://github.com/chao-a-chao/AudioGuard/actions/workflows/build.yml)
+[![Latest Release](https://img.shields.io/github/v/release/chao-a-chao/AudioGuard)](https://github.com/chao-a-chao/AudioGuard/releases/latest)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange.svg)](LICENSE)
 
 一个常驻 macOS 菜单栏的小工具（**不占程序坞 Dock**，但会正常显示在启动台和「应用程序」列表中），专门解决 **蓝牙耳机（双设备连接）/ 有线耳机 / Mac mini 扬声器之间来回乱跳** 的问题，尤其针对企业微信语音时输入、输出被反复切换的场景。
 
-> 仓库地址：<https://github.com/chao2949717794-arch/AudioGuard> ｜ 同事直接到 [Releases](https://github.com/chao2949717794-arch/AudioGuard/releases/latest) 下载 `AudioGuard-macOS.zip` 即可使用。
+> 仓库地址：<https://github.com/chao-a-chao/AudioGuard> ｜ 同事直接到 [Releases](https://github.com/chao-a-chao/AudioGuard/releases/latest) 下载 `AudioGuard-macOS.zip` 即可使用。
 
 ---
 
@@ -31,7 +31,7 @@
 
 **给同事（直接下载现成的）：**
 
-1. 打开 [Releases](https://github.com/chao2949717794-arch/AudioGuard/releases/latest)，下载 `AudioGuard-macOS.zip`（可用同页的 `.sha256` 校验）。
+1. 打开 [Releases](https://github.com/chao-a-chao/AudioGuard/releases/latest)，下载 `AudioGuard-macOS.zip`（可用同页的 `.sha256` 校验）。
 2. 解压后把 `音频守卫.app` 拖进「应用程序」文件夹（想用"登录时自动启动"必须先放进应用程序）。
 3. 首次打开：因为本工具是本地签名（ad-hoc）而非 Apple 开发者签名，从网上下载后系统会拦截。任选其一：
    - 右键点 `音频守卫.app` → 打开 → 再点「打开」；
@@ -47,7 +47,7 @@
 **自己从源码构建（需要 macOS + Xcode 命令行工具）：**
 
 ```bash
-git clone https://github.com/chao2949717794-arch/AudioGuard.git
+git clone https://github.com/chao-a-chao/AudioGuard.git
 cd AudioGuard
 ./build.sh          # 生成 音频守卫.app 和 AudioGuard-macOS.zip
 open 音频守卫.app
@@ -183,7 +183,7 @@ AudioGuard/
 
 ## 十、GitHub 仓库与自动发布
 
-仓库：<https://github.com/chao2949717794-arch/AudioGuard>（Public，PolyForm Noncommercial 1.0.0 协议）
+仓库：<https://github.com/chao-a-chao/AudioGuard>（Public，PolyForm Noncommercial 1.0.0 协议）
 
 **流水线（`.github/workflows/build.yml`）在每次 push / PR 到 `main` 时自动：**
 
@@ -232,4 +232,4 @@ git push origin v1.1.0
 
 - **允许**：个人学习、研究、测试、娱乐等非商业用途，可修改并按相同条款分发（须保留 [LICENSE](./LICENSE) 与版权声明）。
 - **禁止**：任何商业用途。
-- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao2949717794-arch/AudioGuard/issues) 联系作者。
+- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao-a-chao/AudioGuard/issues) 联系作者。

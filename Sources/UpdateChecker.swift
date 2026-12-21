@@ -48,7 +48,7 @@ enum UpdateInstallError: LocalizedError {
 final class UpdateChecker {
     static let shared = UpdateChecker()
 
-    static let repo = "chao2949717794-arch/AudioGuard"
+    static let repo = "chao-a-chao/AudioGuard"
 
     private let apiLatest = URL(string: "https://api.github.com/repos/\(UpdateChecker.repo)/releases/latest")!
     private let releasesLatest = URL(string: "https://github.com/\(UpdateChecker.repo)/releases/latest")!
