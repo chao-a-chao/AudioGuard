@@ -212,10 +212,13 @@ AudioGuard/
 
 **流水线（`.github/workflows/build.yml`）在每次 push / PR 到 `main` 时自动：**
 
-1. 在 `macos-15`（Apple Silicon）runner 上检出代码；
+1. 在 `macos-15`（Apple Silicon）runner 上检出代码（非 tag 时浅克隆，只取最新一次提交）；
 2. 执行 `./build.sh` 编译、生成图标、ad-hoc 签名、打包 `AudioGuard-macOS.zip` 并生成 `.sha256`；
 3. 校验签名与二进制架构；
-4. 上传构建产物（Actions → 对应 run 的 Artifacts 可下载）。
+4. 仅 **tag 发布** 或 **手动触发** 时上传构建产物（普通 push / PR 只验证能构建，不留 artifact）。
+
+> 构建本身做了并行化：`build.sh` 里 Swift 编译与图标生成同时进行，编译启用整模块优化 + 多线程，
+> 本地约 3 秒完成。
 
 **发布新版本（打 tag 即发 Release）：**
 
