@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
     private var statusItem: NSStatusItem!
 
     // 自绘面板
-    private let panelWidth: CGFloat = 344
+    private let panelWidth: CGFloat = AG.panelWidth
     private var panel: FloatingPanel?
     private var hostingView: AutoSizingHostingView<ContentView>?
     private var panelIsOpen = false
@@ -865,6 +865,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, Obse
         if d.hasOutput && d.hasInput { return d.outputID == outputID && d.inputID == inputID }
         if d.hasOutput { return d.outputID == outputID }
         return d.inputID == inputID
+    }
+
+    /// 仅作为当前默认输出（输入在别的设备上）
+    func isCurrentOutput(_ d: AudioDeviceInfo) -> Bool {
+        guard let outID = d.outputID else { return false }
+        return outID == outputID
+    }
+
+    /// 仅作为当前默认输入
+    func isCurrentInput(_ d: AudioDeviceInfo) -> Bool {
+        guard let inID = d.inputID else { return false }
+        return inID == inputID
     }
 
     /// 仅供离屏渲染预览使用
