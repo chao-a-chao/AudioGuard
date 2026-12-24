@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布到 Release 的 tag（如 v1.4.0）；留空则只构建不发布"
+        required: false
+        type: string
 
 # 同一分支的多次 push 只保留最新一次；tag 发布不取消（避免发出半个版本）
 concurrency:
@@ -73,11 +78,13 @@ jobs:
             AudioGuard-macOS.zip.sha256
           if-no-files-found: error
 
+      # 发布条件：tag push，或手动触发时指定了 tag
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
         uses: softprops/action-gh-release@v3
         with:
-          name: 音频守卫 ${{ github.ref_name }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+          name: 音频守卫 ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
           files: |
             AudioGuard-macOS.zip
             AudioGuard-macOS.zip.sha256
